@@ -288,7 +288,7 @@ reasoning_id: "b42c294c-4eec-4560-98bb-7d54bf93ef36"
 
 ```mermaid
 flowchart LR
-    UI[WebUI_and_REST] --> SV[session_views]
+    UI[UI] --> SV[session_views]
     SV --> IP[IntentProcessingModule]
     SV --> TD[TaskDeploymentModule]
     IP --> LLM[LLMClient]
