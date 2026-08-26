@@ -1,6 +1,4 @@
-# LLM-powered SecurityIntent Translation And Deployment Agent
-
-
+# LLM-powered Security Intent Translation And Deployment Agent
 
 This repository contains an Intent-based Security System that translates natural-language security requirements into Linux operations. An LLM interprets what the user wants, converts into a structured representation called Intent Representation Models (IRMs), and then an execution layer perform the actual permission changes.
 
