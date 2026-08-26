@@ -1,0 +1,32 @@
+[Unit]
+Description=IBSS filesystem intent service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ibss
+Group=ibss
+WorkingDirectory=/opt/ibss
+EnvironmentFile=/etc/ibss/ibss.env
+ExecStart=/opt/ibss/.venv/bin/uvicorn config.asgi:application --host 127.0.0.1 --port 8000
+Restart=on-failure
+
+# Keep the process unprivileged while granting only what the supported
+# chmod/chown/ACL operations require. ReadWritePaths must mirror the configured
+# SANDBOX_ROOT/ALLOWED_PATHS on the target host.
+CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_READ_SEARCH
+AmbientCapabilities=CAP_CHOWN CAP_FOWNER CAP_DAC_READ_SEARCH
+ReadWritePaths=/srv /opt/sandbox
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

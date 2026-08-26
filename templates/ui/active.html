@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Active Intents — Filesystem Access Control{% endblock %}
+{% block nav_active %}active{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-md">
+  <h2>Active Intents</h2>
+  <span id="intent-count" class="badge badge-default">—</span>
+</div>
+
+<div id="error-banner" class="alert alert-error hidden"></div>
+<div id="loading"      class="processing"><div class="spinner"></div><p>Loading...</p></div>
+
+<div id="intents-container" class="hidden">
+  <div class="card" style="padding:0;">
+    <div class="table-responsive">
+      <table class="intents-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Intent</th>
+            <th>Owner</th>
+            <th>Created</th>
+            <th>Audit Log</th>
+          </tr>
+        </thead>
+        <tbody id="intents-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="empty-state" class="card hidden" style="text-align:center; padding:3rem;">
+  <p class="muted">No active intents.</p>
+  <a href="/" class="btn btn-primary mt-md">Create New Intent</a>
+</div>
+
+<!-- Delete confirmation modal -->
+<div id="delete-modal" class="hidden" style="
+  position:fixed; inset:0; background:rgba(0,0,0,0.6);
+  display:flex; align-items:center; justify-content:center; z-index:50;
+">
+  <div class="card" style="max-width:400px; width:100%; margin:0 1rem;">
+    <h3 class="mb-sm">Delete Intent?</h3>
+    <p class="muted">
+      This will execute rollback tasks to remove all access rules applied by
+      this intent. This action cannot be undone if any tasks are irreversible.
+    </p>
+<div id="delete-plan" class="hidden mt-sm" style="max-height:200px; overflow-y:auto;">
+  <p class="muted" style="font-size:0.875rem; margin-bottom:0.5rem;">
+    Rollback steps (in execution order):
+  </p>
+  <ol id="delete-plan-steps" style="margin:0; padding-left:1.25rem; font-size:0.875rem;"></ol>
+</div>
+<div id="delete-plan-loading" class="hidden mt-sm muted" style="font-size:0.875rem;">
+  Loading deletion plan...
+</div>
+    <div id="delete-error" class="alert alert-error hidden mt-sm"></div>
+    <div class="flex gap-md mt-md">
+      <button id="delete-confirm" class="btn btn-danger">Confirm Delete</button>
+      <button id="delete-cancel"  class="btn btn-ghost">Cancel</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/active.js' %}?v=20260805-2"></script>
+{% endblock %}

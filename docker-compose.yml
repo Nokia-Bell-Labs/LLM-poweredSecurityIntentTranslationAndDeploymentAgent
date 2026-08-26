@@ -1,0 +1,91 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Intent System — Database Services
+#
+# Configuration is loaded from `.env` in this directory (see `.env.example`).
+#
+#   Neo4j    bolt://localhost:${NEO4J_BOLT_PORT:-7687}
+#            http://localhost:${NEO4J_HTTP_PORT:-7474}
+#   MongoDB  ${MONGODB_URI}
+#   ChromaDB http://${CHROMA_HOST:-localhost}:${CHROMA_PORT:-8001}
+#
+# Usage:
+#   Start all:  docker compose up -d
+#   Stop all:   docker compose down
+#   Wipe data:  docker compose down -v   (deletes all volumes — irreversible)
+#   Logs:       docker compose logs -f [neo4j|mongodb|chromadb]
+#   Status:     docker compose ps
+# ─────────────────────────────────────────────────────────────────────────────
+
+volumes:
+  neo4j-data:
+  neo4j-logs:
+  mongo-data:
+  chroma-data:
+
+services:
+
+  neo4j:
+    image: neo4j:5.18-community
+    container_name: intent_neo4j
+    restart: unless-stopped
+    ports:
+      - "${NEO4J_HTTP_PORT:-7474}:7474"
+      - "${NEO4J_BOLT_PORT:-7687}:7687"
+    environment:
+      NEO4J_AUTH: "${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD}"
+      NEO4J_server_memory_heap_initial__size: "256m"
+      NEO4J_server_memory_heap_max__size: "512m"
+      NEO4J_server_memory_pagecache_size: "256m"
+      NEO4J_server_default__listen__address: "0.0.0.0"
+    volumes:
+      - neo4j-data:/data
+      - neo4j-logs:/logs
+      - ./docker/neo4j-init:/var/lib/neo4j/import
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:7474"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  mongodb:
+    image: mongo:7.0
+    container_name: intent_mongodb
+    restart: unless-stopped
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: "${MONGO_ROOT_USER:-admin}"
+      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_ROOT_PASSWORD}"
+      MONGO_INITDB_DATABASE: "${MONGO_DB:-intent_system}"
+      MONGO_APP_USER: "${MONGO_APP_USER:-intent_app}"
+      MONGO_APP_PASSWORD: "${MONGO_APP_PASSWORD}"
+    volumes:
+      - mongo-data:/data/db
+      - ./docker/mongo-init/init.js:/docker-entrypoint-initdb.d/01-init.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: intent_chromadb
+    restart: unless-stopped
+    ports:
+      - "${CHROMA_PORT:-8001}:8000"
+    environment:
+      IS_PERSISTENT: "TRUE"
+      PERSIST_DIRECTORY: "/chroma/chroma"
+      ANONYMIZED_TELEMETRY: "FALSE"
+      ALLOW_RESET: "TRUE"
+    volumes:
+      - chroma-data:/chroma/chroma
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8000'"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 10s

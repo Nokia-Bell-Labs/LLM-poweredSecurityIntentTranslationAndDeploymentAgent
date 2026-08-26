@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}New Intent — Filesystem Access Control{% endblock %}
+{% block nav_home %}active{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:640px; margin:0 auto;">
+  <h2 class="card-title">What access control change do you need?</h2>
+  <p class="card-sub">
+    Describe who should have what access to which filesystem path.
+    The system will analyse your intent and generate an execution plan.
+  </p>
+
+  <div id="error-banner" class="alert alert-error hidden"></div>
+
+  <label class="label" for="intent-input">Your intent</label>
+  <textarea
+    id="intent-input"
+    rows="4"
+    placeholder="e.g. Allow user alice to read files in /srv/reports"
+  ></textarea>
+
+  <div class="mt-md">
+    <button id="submit-btn" class="btn btn-primary full-width" disabled>
+      Analyse Intent
+    </button>
+  </div>
+
+  <div class="divider-label mt-md"><span>or try an example</span></div>
+
+  <div class="chips">
+    <button class="chip" data-example="Deny bob read access to /srv/finance">
+      Deny bob read access to /srv/finance
+    </button>
+    <button class="chip" data-example="Allow group devs to read and execute /opt/scripts">
+      Allow group devs to read /opt/scripts
+    </button>
+    <!-- <button class="chip" data-example="Remove alice from the admin group">
+      Remove alice from admin group
+    </button> -->
+    <button class="chip" data-example="Make /home/shared readable by everyone">
+      Make /home/shared readable by everyone
+    </button>
+    <button class="chip" data-example="Restrict /var/data/secrets to root only">
+      Restrict /var/data/secrets to root only
+    </button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% load static %}
+<script src="{% static 'js/index.js' %}?v=20260805-2"></script>
+{% endblock %}

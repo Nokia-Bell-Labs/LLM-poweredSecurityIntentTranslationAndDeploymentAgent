@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Processing Intent — Filesystem Access Control{% endblock %}
+{% block nav_home %}active{% endblock %}
+
+{% block content %}
+<div id="session-context" data-session-id="{{ session_id }}" data-api-base="{{ api_base }}" hidden></div>
+
+<!-- ── PROCESSING PANEL ─────────────────────────────── -->
+<div id="panel-processing" class="card hidden">
+  <div class="processing">
+    <div class="spinner spinner-lg"></div>
+    <p id="processing-msg">Analysing your intent...</p>
+    <p class="muted">This may take up to 60 seconds with a local model.</p>
+  </div>
+</div>
+
+<!-- ── CLARIFICATION PANEL ──────────────────────────── -->
+<div id="panel-clarify" class="card hidden">
+  <div class="flex-between mb-md">
+    <h2>Clarification needed</h2>
+    <span id="clarify-round" class="badge badge-default"></span>
+  </div>
+  <p class="muted mb-sm" id="clarify-intro">The system needs more information:</p>
+  <div id="clarify-satisfaction" class="alert alert-warning hidden mb-sm"></div>
+  <div id="clarify-question" class="question-box"></div>
+  <div id="clarify-understood" class="muted mb-sm hidden" style="font-size:0.9rem;"></div>
+  <label class="label" for="clarify-input">Your answer</label>
+  <textarea id="clarify-input" rows="3" placeholder="Your answer..."></textarea>
+  <div id="clarify-error" class="alert alert-error hidden mt-sm"></div>
+  <div class="flex gap-md mt-sm">
+    <button id="clarify-decline" class="btn btn-ghost hidden">No thanks</button>
+    <button id="clarify-submit" class="btn btn-primary full-width">
+      Submit Answer
+    </button>
+  </div>
+</div>
+
+<!-- ── IRM REVIEW PANEL ──────────────────────────────── -->
+<div id="panel-irm" class="card hidden">
+  <div class="flex-between mb-md">
+    <h2>Review Intent Model</h2>
+    <span id="irm-revision-badge" class="badge badge-default hidden"></span>
+  </div>
+
+  <!-- Tab bar -->
+  <div class="tab-bar">
+    <div class="tab active" data-tab="summary">Summary</div>
+    <div class="tab" data-tab="full">Full JSON</div>
+  </div>
+
+  <!-- Summary tab -->
+  <div id="tab-summary" class="tab-panel active">
+    <div id="wildcard-warning" class="alert alert-warning hidden mt-md">
+      <strong>Wildcard expanded:</strong> <span id="wildcard-msg"></span>
+      <ul id="wildcard-file-list" style="font-size:0.8rem; margin-top:0.5rem; padding-left:1.5rem;"></ul>
+    </div>
+    <div id="irm-summary-grid" class="summary-grid"></div>
+    <h3 class="mt-md mb-sm">Tasks</h3>
+    <div id="irm-task-list" class="task-list"></div>
+  </div>
+
+  <!-- Full JSON tab -->
+  <div id="tab-full" class="tab-panel">
+    <div class="irm-scroll">
+      <div id="irm-tree" class="irm-tree"></div>
+    </div>
+  </div>
+
+  <div id="irm-error" class="alert alert-error hidden mt-sm"></div>
+  <div id="irm-revision-updated" class="alert alert-success hidden mb-sm">
+    Intent model updated. Review the revised summary.
+  </div>
+
+  <!-- Approve / Revise actions -->
+  <div id="irm-actions" class="mt-md">
+    <div class="flex gap-md">
+      <button id="irm-approve" class="btn btn-success">✓ Approve &amp; Execute</button>
+      <button id="irm-revise-toggle" class="btn btn-ghost">Request Changes</button>
+    </div>
+  </div>
+
+  <!-- Revision input — hidden until "Request Changes" is clicked -->
+  <div id="irm-revision-panel" class="hidden mt-md">
+    <label class="label" for="irm-feedback">Describe what needs to change</label>
+    <textarea id="irm-feedback" rows="3" placeholder="e.g. The scope should be /opt/data not /srv/data"></textarea>
+    <p id="irm-revision-limit-note" class="muted mt-sm"></p>
+    <div class="flex gap-md mt-sm">
+      <button id="irm-feedback-submit" class="btn btn-primary">Submit Feedback</button>
+      <button id="irm-revision-cancel" class="btn btn-ghost">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── EXECUTION QUEUE PANEL ─────────────────────────── -->
+<div id="panel-queue" class="card hidden">
+  <h2 class="mb-sm">Execution Plan</h2>
+  <p id="queue-count" class="muted mb-md"></p>
+
+  <div id="queue-irreversible-banner" class="alert alert-warning hidden mb-md"></div>
+
+  <div id="queue-task-list" class="task-list"></div>
+
+  <div id="queue-error" class="alert alert-error hidden mt-sm"></div>
+
+  <p class="muted mt-md" style="font-size:0.8rem;">
+    This will execute filesystem commands on this machine.
+  </p>
+  <div class="flex gap-md mt-sm">
+    <button id="queue-approve" class="btn btn-success">Approve & Execute</button>
+    <button id="queue-cancel" class="btn btn-ghost">Cancel</button>
+  </div>
+</div>
+
+<!-- ── EXECUTION PROGRESS PANEL ──────────────────────── -->
+<div id="panel-progress" class="card hidden">
+  <div class="flex-between mb-md">
+    <h2 id="progress-title">Executing...</h2>
+    <span class="spinner" id="progress-spinner"></span>
+  </div>
+  <div id="progress-task-list" class="task-list"></div>
+</div>
+
+<!-- ── COMPLETE PANEL ────────────────────────────────── -->
+<div id="panel-complete" class="card success hidden">
+  <h2 id="complete-title" style="color: var(--success);">✓ Intent Active</h2>
+  <p class="mt-sm" id="complete-msg"></p>
+  <div id="complete-summary" class="summary-grid mt-md"></div>
+  <div class="flex gap-md mt-md">
+    <button id="complete-logs-btn" class="btn btn-ghost btn-sm">View Execution Logs</button>
+    <a href="/" class="btn btn-primary">New Intent</a>
+  </div>
+  <div id="complete-logs-panel" class="hidden mt-md">
+    <div id="complete-logs-list"></div>
+  </div>
+</div>
+
+<!-- ── FAILED PANEL ──────────────────────────────────── -->
+<div id="panel-failed" class="card error hidden">
+  <h2 style="color: var(--error);">✗ Execution Failed</h2>
+  <p id="failed-msg" class="mt-sm"></p>
+  <div id="failed-rollback-info" class="mt-md"></div>
+  <div id="failed-task-list" class="task-list mt-md"></div>
+  <div class="flex gap-md mt-md">
+    <button id="failed-logs-btn" class="btn btn-ghost btn-sm">View Execution Logs</button>
+    <a href="/" class="btn btn-primary">Try Again</a>
+  </div>
+  <div id="failed-logs-panel" class="hidden mt-md"></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/session.js' %}?v=20260805-2"></script>
+{% endblock %}

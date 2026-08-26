@@ -1,0 +1,99 @@
+chmod:
+  description: |
+    [chmod]: change file mode bits (owner/group/other)
+    Purpose: Set POSIX permission bits on a path via the owner (user::), group (group::), and other entries.
+    Use when: Changing permissions for the file owner, group class, or others; denying write to the owner; setting standard rwx bits.
+    Do not use when: The subject is a specific non-owner user or group that needs an ACL entry — use setfacl instead.
+    CRITICAL: chmod CANNOT target specifically named users or groups (e.g., 'devs', 'alice'). You MUST use setfacl for that.
+    Arguments:
+      path (str, required)
+      mode (str, optional — octal e.g. "644", "750") — use only for full mode replacement
+      permission_changes (list, optional) — partial changes; server preserves unspecified bits. Each entry:
+        who: owner | group | others | all
+        permission: read | write | execute
+        action: grant | deny
+    Provide either mode OR permission_changes (not both).
+    Reversible: yes | Rollback tool: chmod (use pre-change mode from path metadata)
+    Example: deny owner write on /srv/data/file.txt → path="/srv/data/file.txt", permission_changes=[{"who":"owner","permission":"write","action":"deny"}]
+  selection_guide: |
+    chmod — change owner/group/other permission bits (user::, group::, other::).
+    Use for: denying write to the file OWNER; setting standard rwx for owner, group, or others.
+    CRITICAL: chmod CANNOT target specifically named users or groups (e.g., 'devs', 'alice'). You MUST use setfacl for that.
+    For partial changes (grant/deny specific bits): MUST use permission_changes — the server preserves unspecified bits. NEVER guess or calculate a new octal mode for partial changes.
+    For full replacement (e.g. "set mode to 750"): MUST use mode as an octal string (e.g. "644", "750"). Only do this if the intent explicitly requests an absolute mode or exact replacement.
+  args_order: [path, mode]
+  llm_only_args: [permission_changes]
+  preprocess:
+    resolver: chmod_permission_changes
+  rollback:
+    injector: chmod_rollback
+  invoke:
+    kind: chmod
+    snapshot: [mode]
+chown:
+  description: |
+    [chown]: change file ownership
+    Purpose: Change the owner and/or group of a path.
+    Use when: Transferring ownership to another user; assigning a file to a group via ownership.
+    Do not use when: Only permission bits need changing — use chmod; only ACL entries for a non-owner — use setfacl.
+    Arguments: path (str, required), owner (str, optional), group (str, optional)
+    Reversible: yes | Rollback tool: chown (use pre-change owner/group from path metadata)
+    Example: give alice ownership of /srv/data → path="/srv/data", owner="alice"
+    Example: change group of /srv/data to devs → path="/srv/data", group="devs"
+  selection_guide: |
+    chown — transfer file ownership to another user or group.
+    Use for: "give alice ownership of /path", "change owner to root", "change group owner to interns".
+    If changing ONLY the group, leave the value for 'owner' argument empty ("") and use the 'group' argument explicitly.
+  args_order: [path, owner, group]
+  rollback:
+    injector: chown_rollback
+  invoke:
+    kind: chown
+    snapshot: [owner, group]
+setfacl:
+  description: |
+    [setfacl]: set POSIX ACL entries
+    Purpose: Add or modify named-user, named-group, or mask ACL entries on a path.
+    Use when: Granting or denying access for a specific user or group that is NOT adequately controlled by chmod owner/group/other bits alone (typically a non-owner subject), or updating the effective rights mask when named-entry changes alone cannot satisfy the intent.
+    Do not use when: The subject IS the file owner — named-user ACL entries (u:username:) do not override the owner entry (user::). Use chmod to change owner permissions instead. Do not use for the file's owning group — use chmod who:group instead. Do not add mask changes for owner or owning-group intents.
+    Arguments:
+      path (str, required)
+      acl_spec (str, optional — e.g. "u:bob:r--", "g:devs:rwx", "m::r-x") — use for full entry replacement, default ACLs (e.g. "d:u:bob:rwx", "d:g:devs:r-x"), or rollback ACL text. To set default ACLs for new files, you MUST use acl_spec.
+      acl_changes (list, optional) — partial changes; server preserves unspecified bits. Each entry:
+        subject_type: user | group | mask
+        subject: username or group name (leave empty if subject_type is mask)
+        permission: read | write | execute
+        action: grant | deny
+      replace_entire_acl (bool, optional — default false) — when true, replace entire ACL via setfacl --set-file=- using acl_spec as full getfacl output (use for rollback)
+    Provide either acl_spec OR acl_changes (not both) for modify mode; for rollback use acl_spec + replace_entire_acl=true.
+    Reversible: yes | Rollback tool: setfacl (replace_entire_acl=true, acl_spec=pre-change ACL text)
+    Example: deny write for user bob (non-owner) on /srv/data → path="/srv/data", acl_changes=[{"subject_type":"user","subject":"bob","permission":"write","action":"deny"}]
+  selection_guide: |
+    setfacl — add named-user, named-group, or mask ACL entries.
+    Use for: granting or denying a specific NON-OWNER user or group, or updating the effective rights mask when required.
+    For partial changes: use acl_changes — the server preserves unspecified bits on the ACL entry.
+    For full entry replacement: use acl_spec (e.g. "u:bob:r-x", "g:devs:r-x", "m::r-x").
+    Do NOT use for the file owner or owning group — use chmod instead (owner/group effective permissions come from user::/group::).
+    Only use mask when named-entry changes alone cannot satisfy the intent.
+  args_order: [path, acl_spec, replace_entire_acl]
+  llm_only_args: [acl_changes]
+  preprocess:
+    resolver: setfacl_acl_changes
+  rollback:
+    injector: setfacl_rollback
+  invoke:
+    kind: setfacl
+    snapshot: [acl]
+getfacl:
+  description: |
+    [getfacl]: read ACLs and permission metadata
+    Purpose: Inspect current ACL entries and permission bits on a path.
+    Use when: Intent requires reading ACL state before an ACL-specific change; diagnosing existing named-user/group entries.
+    Do not use when: A direct chmod/chown/setfacl change is already unambiguous.
+    Arguments: path (str, required)
+    Reversible: n/a | Rollback tool: none
+  selection_guide: |
+    getfacl — read current ACLs (optional diagnostic step when ACL state must be inspected first).
+  args_order: [path]
+  invoke:
+    kind: getfacl

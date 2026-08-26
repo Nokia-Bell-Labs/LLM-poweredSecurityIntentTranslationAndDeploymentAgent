@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Filesystem Access Control{% endblock %}</title>
+  {% load static %}
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  {% csrf_token %}
+
+  <header class="app-header">
+    <div class="header-inner">
+      <a href="/" class="brand">Filesystem Access Control</a>
+      <nav>
+        <a href="/" class="nav-link {% block nav_home %}{% endblock %}">New Intent</a>
+        <a href="/intents/" class="nav-link {% block nav_active %}{% endblock %}">
+          Active Intents
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <div class="container">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <script src="{% static 'js/api.js' %}?v=20260805-2"></script>
+  {% block scripts %}{% endblock %}
+
+</body>
+</html>

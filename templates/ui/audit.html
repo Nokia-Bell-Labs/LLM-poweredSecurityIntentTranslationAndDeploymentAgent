@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Audit Log — Filesystem Access Control{% endblock %}
+
+{% block content %}
+<div id="audit-context" data-intent-id="{{ intent_id }}" hidden></div>
+<div class="mb-md">
+  <a href="/intents/" class="muted" style="text-decoration: underline; font-size: 0.85rem;">&larr; Back to Active Intents</a>
+</div>
+
+<div class="card mb-md">
+  <div class="flex-between mb-sm">
+    <h2>Audit Log</h2>
+    <span id="audit-action-badge" class="badge badge-default"></span>
+  </div>
+  <p class="muted mb-sm" id="audit-intent-nl">Loading intent details...</p>
+  <div class="mono muted" style="font-size: 0.75rem;">Intent ID: {{ intent_id }}</div>
+  <div id="audit-sub-intents" class="hidden mt-md"></div>
+  <p id="audit-retention-note" class="muted hidden mt-sm" style="font-size:0.8rem;"></p>
+</div>
+
+<div id="loading" class="processing"><div class="spinner"></div><p>Loading audit records...</p></div>
+<div id="error-banner" class="alert alert-error hidden"></div>
+
+<div id="audit-container" class="card hidden">
+  <div class="tab-bar">
+    <div class="tab active" data-tab="reasoning">Reasoning (<span id="count-reasoning">0</span>)</div>
+    <div class="tab" data-tab="interaction">Interactions (<span id="count-interaction">0</span>)</div>
+    <div class="tab" data-tab="execution">Executions (<span id="count-execution">0</span>)</div>
+  </div>
+
+  <div id="tab-reasoning" class="tab-panel active">
+    <div id="list-reasoning" class="task-list"></div>
+  </div>
+  <div id="tab-interaction" class="tab-panel">
+    <div id="list-interaction" class="task-list"></div>
+  </div>
+  <div id="tab-execution" class="tab-panel">
+    <div id="list-execution" class="task-list"></div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'js/audit.js' %}?v=20260805-2"></script>
+{% endblock %}
