@@ -24,7 +24,7 @@ Session workflow state is held in memory; intent graphs are stored in Neo4j  whi
 
 - Natural-language security intent input
 - LLM-assisted clarification, decomposition, task generation, and tool mapping
-- Structured Intent Representation Model (Pydantic v2, `[models/irm.py](models/irm.py)`)
+- Structured Intent Representation Model (Pydantic v2, [`models/irm.py`](models/irm.py))
 - Multi-provider LLM support: Gemini (default), OpenAI, Anthropic, Ollama
 - Path sandbox enforcement (`ALLOWED_PATHS`, `SANDBOX_ROOT`)
 - User approval of generated IRM before deployment
@@ -76,18 +76,17 @@ Session workflow state is held in memory; intent graphs are stored in Neo4j  whi
 ```
 
 
-| Stage                 | Module / function                                                                       | Responsibility                                                       |
-| --------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Session orchestration | `[apps/intents/session_views.py](apps/intents/session_views.py)`                        | API endpoints, session state, approval workflow                      |
-| Clarification         | `IntentProcessingModule.clarify_intent()`                                               | Resolve ambiguity; detect already-satisfied or unsatisfiable intents |
-| Decomposition         | `decompose_intent()`                                                                    | Split compound intents into sub-intents                              |
-| Task generation       | `generate_tasks()`                                                                      | Create primary and rollback tasks per sub-intent                     |
-| Tool mapping          | `map_tools()`                                                                           | Map tasks to tools; resolve and sanitize arguments                   |
-| IRM assembly          | `generate_irm()`                                                                        | Build validated Pydantic `IRM` object                                |
-| Execution             | `TaskDeploymentModule.execute_intent()`                                                 | Topological task order; rollback on failure                          |
-| Data routing          | `LoggerRetrieverModule` in `[modules/logger_retriever.py](modules/logger_retriever.py)` | Neo4j, MongoDB, ChromaDB access                                      |
-| Tool calling          | `[tools/common_invoker.py](tools/common_invoker.py)`                                    | YAML-manifest dispatch with sandbox-enforced calls                   |
-
+| Stage                 | Class / function                                                                                                                                                  | Responsibility                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Session orchestration | [`start_intent()`](apps/intents/session_views.py), [`session_clarify()`](apps/intents/session_views.py), [`session_approve_irm()`](apps/intents/session_views.py) | Handle API endpoints, session state and the approval workflow                                           |
+| Clarification         | [`IntentProcessingModule.clarify_intent()`](modules/intent_processing.py)                                                                                         | Resolve ambiguity and detect already-satisfied or unsatisfiable intents                                 |
+| Decomposition         | [`IntentProcessingModule.decompose_intent()`](modules/intent_processing.py)                                                                                       | Split compound intents into sub-intents                                                                 |
+| Task generation       | [`IntentProcessingModule.generate_tasks()`](modules/intent_processing.py)                                                                                         | Check that each sub-intent's paths are allowed and exist, then generate tasks and rollback descriptions |
+| Tool mapping          | [`IntentProcessingModule.map_tools()`](modules/intent_processing.py)                                                                                              | Map tasks to tools and, if available, rollback tools, then validate, sanitize and resolve arguments     |
+| IRM assembly          | [`IntentProcessingModule.generate_irm()`](modules/intent_processing.py)                                                                                           | Build the IRM from LLM output, add primary and rollback tasks, and validate it with Pydantic            |
+| Execution             | [`TaskDeploymentModule.execute_intent()`](modules/task_deployment.py)                                                                                             | Re-validate the plan, run tasks in topological order and return a rollback plan on failure              |
+| Data routing          | [`LoggerRetrieverModule.process_request()`](modules/logger_retriever.py)                                                                                          | Route datastore requests to Neo4j, MongoDB or ChromaDB using fixed routing rules                        |
+| Tool calling          | [`invoke()`](tools/common_invoker.py)                                                                                                                             | Dispatch tools by manifest `invoke.kind` with sandboxed, symlink-safe file access                       |
 
 ---
 
@@ -95,7 +94,7 @@ Session workflow state is held in memory; intent graphs are stored in Neo4j  whi
 
 ## Design Principle: Separation of Interpretation and Execution
 
-The LLM is used only in `[modules/intent_processing.py](modules/intent_processing.py)` and only for understanding natural language, generating IRM, and selecting tools from documented options. The module's output is parsed and validated by `[llm/output_parser.py](llm/output_parser.py)` against strict Pydantic schemas. The **IRM** is the boundary between interpretation and action. Once built, the IRM contains explicit tool IDs and positional argument. `[tools/tool_docs.py](tools/tool_docs.py)` loads and validates the canonical manifest from `[tools/tool_docs.yaml](tools/tool_docs.yaml)`; `[tools/registry.py](tools/registry.py)` resolves each allowed tool ID to the common invoker in `[tools/common_invoker.py](tools/common_invoker.py)`, which dispatches by `invoke.kind`. `validate_execution_plan()` re-validates every task before execution, including paths against the approved allowlist and an execution-plan digest to reduce time-of-check/time-of-use gaps between approval and deployment.
+The LLM is used only in [`modules/intent_processing.py`](modules/intent_processing.py) and only for understanding natural language, generating IRM, and selecting tools from documented options. The module's output is parsed and validated by [`llm/output_parser.py`](llm/output_parser.py) against strict Pydantic schemas. The **IRM** is the boundary between interpretation and action. Once built, the IRM contains explicit tool IDs and positional argument. [`tools/tool_docs.py`](tools/tool_docs.py) loads and validates the canonical manifest from [`tools/tool_docs.yaml`](tools/tool_docs.yaml); [`tools/registry.py`](tools/registry.py) resolves each allowed tool ID to the common invoker in [`tools/common_invoker.py`](tools/common_invoker.py), which dispatches by `invoke.kind`. `validate_execution_plan()` re-validates every task before execution, including paths against the approved allowlist. Separately, an execution-plan digest is recorded when the IRM is presented and compared again at approval and just before deployment, to reduce time-of-check/time-of-use gaps.
 
 ---
 
@@ -103,7 +102,7 @@ The LLM is used only in `[modules/intent_processing.py](modules/intent_processin
 
 ## Intent Representation Model (IRM)
 
-The IRM is defined in `[models/irm.py](models/irm.py)` as Pydantic v2 models.
+The IRM is defined in [`models/irm.py`](models/irm.py) as Pydantic v2 models.
 
 ### Top-level `IRM` fields
 
@@ -263,27 +262,27 @@ reasoning_id: "b42c294c-4eec-4560-98bb-7d54bf93ef36"
 
 | Component                | File(s)                                                                                                                          | Responsibility                                                                         |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Web UI                   | `[apps/ui/](apps/ui/)`, `[templates/](templates/)`, `[static/](static/)`                                                         | Intent submission, session workflow, audit views                                       |
-| Session API              | `[apps/intents/session_views.py](apps/intents/session_views.py)`                                                                 | REST endpoints and workflow orchestration                                              |
-| Intent interpreter       | `[modules/intent_processing.py](modules/intent_processing.py)`                                                                   | LLM pipeline: clarify → decompose → tasks → map → IRM                                  |
-| IRM model                | `[models/irm.py](models/irm.py)`                                                                                                 | Structured security intent representation                                              |
-| Neo4j IRM mapping        | `[models/irm_neo4j.py](models/irm_neo4j.py)`                                                                                     | Reconstruct IRM instances from Neo4j graph results                                     |
-| Output validation        | `[llm/output_parser.py](llm/output_parser.py)`                                                                                   | JSON parsing, schema checks, argument sanitization                                     |
-| Readiness / satisfaction | `[helpers/intent/readiness.py](helpers/intent/readiness.py)`, `[helpers/intent/satisfaction.py](helpers/intent/satisfaction.py)` | Deterministic pre-checks before full pipeline                                          |
-| Execution validator      | `validate_execution_plan()` in `[modules/task_deployment.py](modules/task_deployment.py)`                                        | Fail-closed checks before privileged execution                                         |
-| Executor                 | `[modules/task_deployment.py](modules/task_deployment.py)`                                                                       | Task ordering, execution, rollback, deletion                                           |
-| Tool manifest            | `[tools/tool_docs.yaml](tools/tool_docs.yaml)`                                                                                   | YAML manifest loading, startup validation, LLM docs, args order, invoke specs          |
-| Tool whitelist           | `[tools/registry.py](tools/registry.py)`                                                                                         | Allowed tool IDs and executable lookup (`DEFAULT_ALLOWED` from manifest)               |
-| Common invoker           | `[tools/common_invoker.py](tools/common_invoker.py)`                                                                             | Manifest-driven dispatch for tools                                                     |
-| Argument resolvers       | `[tools/argument_resolvers.py](tools/argument_resolvers.py)`                                                                     | Manifest-driven `permission_changes` / `acl_changes` resolution and rollback injection |
-| Permission merging       | `[tools/permission_utils.py](tools/permission_utils.py)`                                                                         | POSIX mode and ACL partial-change merging                                              |
-| Sandbox primitives       | `[tools/fs_tools.py](tools/fs_tools.py)`                                                                                         | Path validation, fd-based opens, shared subprocess helpers                             |
-| State / metadata         | `[tools/path_metadata.py](tools/path_metadata.py)`, `[tools/user_metadata.py](tools/user_metadata.py)`                           | Path and identity context for LLM prompts                                              |
-| Data router              | `[modules/logger_retriever.py](modules/logger_retriever.py)`                                                                     | Unified access to Neo4j, MongoDB, ChromaDB                                             |
-| MongoDB models           | `[datastores/mongo_store.py](datastores/mongo_store.py)`                                                                         | mongoengine documents for reasoning, interaction, and execution logs                   |
-| User interaction / audit | `[modules/user_interaction.py](modules/user_interaction.py)`                                                                     | Interaction and audit log persistence                                                  |
-| LLM clients              | `[llm/client.py](llm/client.py)`, provider modules                                                                               | Async HTTP clients for configured provider                                             |
-| Session store            | `[apps/core/container.py](apps/core/container.py)`                                                                               | In-memory ephemeral session state                                                      |
+| Web UI                   | [`apps/ui/`](apps/ui/), [`templates/`](templates/), [`static/`](static/)                                                         | Intent submission, session workflow, audit views                                       |
+| Session API              | [`apps/intents/session_views.py`](apps/intents/session_views.py)                                                                 | REST endpoints and workflow orchestration                                              |
+| Intent interpreter       | [`modules/intent_processing.py`](modules/intent_processing.py)                                                                   | LLM pipeline: clarify → decompose → tasks → map → IRM                                  |
+| IRM model                | [`models/irm.py`](models/irm.py)                                                                                                 | Structured security intent representation                                              |
+| Neo4j IRM mapping        | [`models/irm_neo4j.py`](models/irm_neo4j.py)                                                                                     | Reconstruct IRM instances from Neo4j graph results                                     |
+| Output validation        | [`llm/output_parser.py`](llm/output_parser.py)                                                                                   | JSON parsing, schema checks, argument sanitization                                     |
+| Readiness / satisfaction | [`helpers/intent/readiness.py`](helpers/intent/readiness.py), [`helpers/intent/satisfaction.py`](helpers/intent/satisfaction.py) | Deterministic pre-checks before full pipeline                                          |
+| Execution validator      | `validate_execution_plan()` in [`modules/task_deployment.py`](modules/task_deployment.py)                                        | Fail-closed checks before privileged execution                                         |
+| Executor                 | [`modules/task_deployment.py`](modules/task_deployment.py)                                                                       | Task ordering, execution, rollback, deletion                                           |
+| Tool manifest            | [`tools/tool_docs.yaml`](tools/tool_docs.yaml)                                                                                   | YAML manifest loading, startup validation, LLM docs, args order, invoke specs          |
+| Tool whitelist           | [`tools/registry.py`](tools/registry.py)                                                                                         | Allowed tool IDs and executable lookup (`DEFAULT_ALLOWED` from manifest)               |
+| Common invoker           | [`tools/common_invoker.py`](tools/common_invoker.py)                                                                             | Manifest-driven dispatch for tools                                                     |
+| Argument resolvers       | [`tools/argument_resolvers.py`](tools/argument_resolvers.py)                                                                     | Manifest-driven `permission_changes` / `acl_changes` resolution and rollback injection |
+| Permission merging       | [`tools/permission_utils.py`](tools/permission_utils.py)                                                                         | POSIX mode and ACL partial-change merging                                              |
+| Sandbox primitives       | [`tools/fs_tools.py`](tools/fs_tools.py)                                                                                         | Path validation, fd-based opens, shared subprocess helpers                             |
+| State / metadata         | [`tools/path_metadata.py`](tools/path_metadata.py), [`tools/user_metadata.py`](tools/user_metadata.py)                           | Path and identity context for LLM prompts                                              |
+| Data router              | [`modules/logger_retriever.py`](modules/logger_retriever.py)                                                                     | Unified access to Neo4j, MongoDB, ChromaDB                                             |
+| MongoDB models           | [`datastores/mongo_store.py`](datastores/mongo_store.py)                                                                         | mongoengine documents for reasoning, interaction, and execution logs                   |
+| User interaction / audit | [`modules/user_interaction.py`](modules/user_interaction.py)                                                                     | Interaction and audit log persistence                                                  |
+| LLM clients              | [`llm/client.py`](llm/client.py), [`llm/base.py`](llm/base.py), [`llm/gemini_client.py`](llm/gemini_client.py), [`llm/openai_client.py`](llm/openai_client.py), [`llm/anthropic_client.py`](llm/anthropic_client.py) | Async HTTP clients for configured provider                                             |
+| Session store            | [`apps/core/container.py`](apps/core/container.py)                                                                               | In-memory ephemeral session state                                                      |
 
 
 ```mermaid
@@ -354,14 +353,14 @@ ibss/
 | Requirement           | Details                                                                                                                                                                 |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Operating system      | **Linux** (uses POSIX permissions and ACLs)                                                                                                                             |
-| Python                | Python 3 with dependencies in `[requirements.txt](requirements.txt)` (Django 6, Pydantic 2.13, httpx, neo4j-driver, mongoengine, chromadb-client, networkx, uvicorn)    |
+| Python                | Python 3 with dependencies in [`requirements.txt`](requirements.txt) (Django 6, Pydantic 2.13, httpx, neo4j-driver, mongoengine, chromadb-client, networkx, uvicorn)    |
 | System utilities      | `chmod`, `chown`, `setfacl`, `getfacl` available on the host                                                                                                            |
-| Docker / Compose      | For Neo4j, MongoDB, and ChromaDB (`[docker-compose.yml](docker-compose.yml)`)                                                                                           |
+| Docker / Compose      | For Neo4j, MongoDB, and ChromaDB ([`docker-compose.yml`](docker-compose.yml))                                                                                           |
 | LLM access            | API key or local endpoint for the configured `LLM_PROVIDER`                                                                                                             |
-| Filesystem privileges | Service account needs permission to modify files under `SANDBOX_ROOT`; see `[deploy/ibss.service.example](deploy/ibss.service.example)` for capability-based deployment |
+| Filesystem privileges | Service account needs permission to modify files under `SANDBOX_ROOT`; see [`deploy/ibss.service.example`](deploy/ibss.service.example) for capability-based deployment |
 
 
-Default sandbox path roots (from `[config/settings.py](config/settings.py)`):
+Default sandbox path roots (from [`config/settings.py`](config/settings.py)):
 
 - `/srv`
 - `/srv/data`
@@ -413,7 +412,7 @@ On startup, the application validates path configuration (`validate_path_configu
 
 ## Configuration
 
-Copy `[.env.example](.env.example)` to `.env` and adjust values. Never commit real credentials.
+Copy [`.env.example`](.env.example) to `.env` and adjust values. Never commit real credentials.
 
 ### Django
 
@@ -636,10 +635,10 @@ The system performs several distinct checks:
 After user approval, execution is fully deterministic:
 
 1. `TaskDeploymentModule.prepare_for_execution()` builds an ordered task queue from the IRM.
-2. Each task's `tool` field must appear in `DEFAULT_ALLOWED` (derived from `[tools/tool_docs.yaml](tools/tool_docs.yaml)`).
-3. `WhitelistRegistry.get_executable(tool_id)` returns a bound call to `[tools/common_invoker.py](tools/common_invoker.py)` `invoke()`, which reads `invoke.kind` from the tool manifest.
+2. Each task's `tool` field must appear in `DEFAULT_ALLOWED` (derived from [`tools/tool_docs.yaml`](tools/tool_docs.yaml)).
+3. `WhitelistRegistry.get_executable(tool_id)` returns a bound call to [`tools/common_invoker.py`](tools/common_invoker.py) `invoke()`, which reads `invoke.kind` from the tool manifest.
 4. Arguments are converted from positional lists to keyword args, re-validated, and passed to the invoker.
-5. The invoker enforces sandbox roots via `[tools/fs_tools.py](tools/fs_tools.py)`, refuses symlink escapes (`O_NOFOLLOW`), and invokes system utilities only through fixed code paths.
+5. The invoker enforces sandbox roots via [`tools/fs_tools.py`](tools/fs_tools.py), refuses symlink escapes (`O_NOFOLLOW`), and invokes system utilities only through fixed code paths.
 
 ---
 
@@ -655,7 +654,7 @@ After user approval, execution is fully deterministic:
 | Execution logs                              | `GET /api/intents/{intent_id}/logs/`                                                          |
 | Active intents                              | `GET /api/intents/active/`                                                                    |
 | Intent graph                                | Neo4j (loaded via `LoggerRetrieverModule`)                                                    |
-| Reasoning / interaction / execution records | MongoDB collections (initialized by `[docker/mongo-init/init.js](docker/mongo-init/init.js)`) |
+| Reasoning / interaction / execution records | MongoDB collections (initialized by [`docker/mongo-init/init.js`](docker/mongo-init/init.js)) |
 
 
 ---
@@ -733,17 +732,17 @@ Base path: `/api/`
 
 ## Tests
 
-Configuration: `[pytest.ini](pytest.ini)`
+Configuration: [`pytest.ini`](pytest.ini)
 
 ```bash
 SKIP_DATASTORE_INIT=true pytest
 ```
 
-By default, tests skip live datastore initialization (`SKIP_DATASTORE_INIT=true` under pytest). Neo4j integration tests in `[tests/test_neo4j_irm_graph.py](tests/test_neo4j_irm_graph.py)` are marked with `pytest.mark.neo4j` and require a running Neo4j instance.
+By default, tests skip live datastore initialization (`SKIP_DATASTORE_INIT=true` under pytest). Neo4j integration tests in [`tests/test_neo4j_irm_graph.py`](tests/test_neo4j_irm_graph.py) are marked with `pytest.mark.neo4j` and require a running Neo4j instance.
 
 ## Evaluation harness
 
-The optional end-to-end evaluation script in `[evaluation.py](evaluation.py)` drives a running IBSS instance against filesystem fixtures and uses a configurable LLM judge (same providers as the main app: gemini, ollama, openai, anthropic).
+The optional end-to-end evaluation script in [`evaluation.py`](evaluation.py) drives a running IBSS instance against filesystem fixtures and uses a configurable LLM judge (same providers as the main app: gemini, ollama, openai, anthropic).
 
 Requirements:
 
@@ -788,7 +787,7 @@ IBSS_ROOT=/path/to/ibss python3 evaluation.py
 
 Results are written to `evaluation_results.json` (gitignored).
 
-**Test modules** (24 files under `[tests/](tests/)`, 350+ collected tests) cover:
+**Test modules** (24 files under [`tests/`](tests/), 350+ collected tests) cover:
 
 - IRM model validation (`test_irm.py`)
 - Intent processing pipeline with mocked LLM (`test_intent_processing.py`)
@@ -814,11 +813,11 @@ Results are written to `evaluation_results.json` (gitignored).
 
 **Cause:** The service user lacks ownership or ACL modification rights on the target path.
 
-**Solution:** Run under a dedicated service account with access to paths under `SANDBOX_ROOT`. For production, see capability settings in `[deploy/ibss.service.example](deploy/ibss.service.example)` (`CAP_CHOWN`, `CAP_FOWNER`, `CAP_DAC_READ_SEARCH`) and align `ReadWritePaths` with configured sandbox roots.
+**Solution:** Run under a dedicated service account with access to paths under `SANDBOX_ROOT`. For production, see capability settings in [`deploy/ibss.service.example`](deploy/ibss.service.example) (`CAP_CHOWN`, `CAP_FOWNER`, `CAP_DAC_READ_SEARCH`) and align `ReadWritePaths` with configured sandbox roots.
 
 ### Refusing to run as root
 
-**Cause:** Startup check in `[apps/intents/apps.py](apps/intents/apps.py)` blocks root unless explicitly allowed.
+**Cause:** Startup check in [`apps/intents/apps.py`](apps/intents/apps.py) blocks root unless explicitly allowed.
 
 **Solution:** Use a non-root service account. Only set `ALLOW_PRIVILEGED_PROCESS=true` if you intentionally accept running as root.
 
@@ -929,4 +928,3 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
-
